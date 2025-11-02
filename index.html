@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OmniCart - Price Search</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* 3. Apply the Inter font as the default */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Simple spinner animation */
+        .spinner {
+            border-top-color: #3498db;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+
+    <div class="max-w-4xl mx-auto p-4 md:p-8">
+        
+        <header class="text-center mb-8">
+            <h1 class="text-4xl md:text-5xl font-bold text-gray-800">OmniCart</h1>
+            <p class="text-lg text-gray-500">Your powerful product price aggregator.</p>
+        </header>
+
+        <form id="searchForm" class="mb-8">
+            <div class="relative">
+                <input 
+                    type="search" 
+                    id="searchInput"
+                    placeholder="Search for 'iPhone 15' or 'Sony Headphones'..."
+                    class="w-full p-4 pr-16 text-lg border border-gray-300 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                <button 
+                    type="submit"
+                    class="absolute top-0 right-0 h-full px-6 text-white bg-blue-600 rounded-r-xl font-semibold hover:bg-blue-700 transition-colors"
+                >
+                    Search
+                </button>
+            </div>
+        </form>
+
+        <div id="loading" class="hidden text-center py-10">
+            <div class="spinner w-12 h-12 border-4 border-gray-200 rounded-full mx-auto"></div>
+            <p class="text-gray-500 mt-4">Searching for the best prices...</p>
+        </div>
+
+        <div id="resultsContainer" class="space-y-6">
+            </div>
+
+    </div>
+
+    <div id="predictionModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-md text-center">
+            <h3 id="modalTitle" class="text-xl font-bold mb-4">Price Prediction</h3>
+            <p id="modalMessage" class="text-gray-700 mb-6">Loading prediction...</p>
+            <button id="closeModalButton" class="w-full bg-blue-600 text-white p-3 rounded-lg font-semibold hover:bg-blue-700">
+                Close
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- Configuration ---
+        // CHANGED: Removed the local host address. This makes the API call relative to the deployed domain.
+        const API_BASE_URL = ''; 
+
+        // --- DOM Elements ---
+        const searchForm = document.getElementById('searchForm');
+        const searchInput = document.getElementById('searchInput');
+        const loading = document.getElementById('loading');
+        const resultsContainer = document.getElementById('resultsContainer');
+        
+        // Modal Elements
+        const modal = document.getElementById('predictionModal');
+        const modalTitle = document.getElementById('modalTitle');
+        const modalMessage = document.getElementById('modalMessage');
+        const closeModalButton = document.getElementById('closeModalButton');
+
+        // --- Event Listeners ---
+
+        /**
+         * Handle the search form submission.
+         */
+        searchForm.addEventListener('submit', async (event) => {
+            event.preventDefault(); // Stop the form from reloading the page
+            const query = searchInput.value;
+
+            if (!query) return;
+
+            // 1. Show loading spinner and clear old results
+            loading.classList.remove('hidden');
+            resultsContainer.innerHTML = '';
+
+            try {
+                // 2. Fetch data from our Python API
+                // CHANGED: Used relative path /search
+                const response = await fetch(`/search?q=${encodeURIComponent(query)}`);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const products = await response.json();
+                
+                // 3. Display the results
+                displayResults(products);
+
+            } catch (error) {
+                console.error('Search failed:', error);
+                resultsContainer.innerHTML = `
+                    <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg" role="alert">
+                        <strong class="font-bold">Error:</strong>
+                        <span class="block sm:inline">Could not connect to the server or search failed.</span>
+                    </div>
+                `;
+            } finally {
+                // 4. Hide loading spinner
+                loading.classList.add('hidden');
+            }
+        });
+
+        /**
+         * Close the modal when the button is clicked.
+         */
+        closeModalButton.addEventListener('click', () => {
+            modal.classList.add('hidden');
+        });
+
+        // --- Functions ---
+
+        /**
+         * Takes the product data from the API and renders it as HTML.
+         * @param {Array} products - An array of product objects from the API.
+         */
+        function displayResults(products) {
+            if (products.length === 0) {
+                resultsContainer.innerHTML = `
+                    <div class="bg-white shadow-lg rounded-xl p-8 text-center">
+                        <h3 class="text-xl font-semibold text-gray-700">No Results Found</h3>
+                        <p class="text-gray-500">Try searching for a different product.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            // Loop over each product and create a card for it
+            products.forEach(product => {
+                const productCard = document.createElement('div');
+                productCard.className = 'bg-white shadow-lg rounded-xl p-6 transition-all hover:shadow-xl';
+
+                let listingsHtml = '';
+                product.listings.forEach(listing => {
+                    listingsHtml += `
+                        <div class="flex flex-wrap justify-between items-center border-t border-gray-100 mt-4 pt-4">
+                            <div class="mb-2 sm:mb-0">
+                                <span class="text-lg font-semibold text-gray-800">${listing.vendor}</span>
+                                <p class="text-2xl font-bold text-blue-600">$${listing.price.toFixed(2)}</p>
+                            </div>
+                            <div class="flex space-x-2">
+                                <button 
+                                    onclick="getPrediction(${listing.listing_id})"
+                                    class="text-xs sm:text-sm bg-green-500 text-white px-3 py-2 rounded-lg font-semibold hover:bg-green-600 transition-colors"
+                                >
+                                    Predict Price
+                                </button>
+                                <a 
+                                    href="${listing.url}" 
+                                    target="_blank" 
+                                    rel="noopener noreferrer"
+                                    class="text-xs sm:text-sm bg-gray-700 text-white px-3 py-2 rounded-lg font-semibold hover:bg-gray-800 transition-colors"
+                                >
+                                    Go to Store
+                                </a>
+                            </div>
+                        </div>
+                    `;
+                });
+
+                productCard.innerHTML = `
+                    <h2 class="text-2xl font-bold text-gray-900">${product.name}</h2>
+                    <p class="text-sm text-gray-500 uppercase font-semibold mb-2">${product.brand} - ${product.category}</p>
+                    <p class="text-gray-600 mb-4">${product.description}</p>
+                    <div class="space-y-2">${listingsHtml}</div>
+                `;
+
+                resultsContainer.appendChild(productCard);
+            });
+        }
+
+        /**
+         * Fetches and displays the price prediction in a modal.
+         * This function is attached to the window object to be accessible from onclick.
+         * @param {number} listingId - The ID of the product listing.
+         */
+        async function getPrediction(listingId) {
+            // 1. Show the modal with a loading message
+            showModal('Price Prediction', 'Calculating future price...');
+
+            try {
+                // 2. Fetch the prediction from our Python API
+                // CHANGED: Used relative path /predict-price
+                const response = await fetch(`/predict-price/${listingId}`);
+                const data = await response.json();
+
+                if (response.ok) {
+                    // 3. Show the successful prediction
+                    const price = data.prediction_for_30_days_from_now;
+                    showModal(
+                        'Price Prediction', 
+                        `Our AI predicts the price for this item in 30 days will be: $${price.toFixed(2)}`
+                    );
+                } else {
+                    // 4. Show an error if prediction failed
+                    throw new Error(data.error || 'Prediction failed.');
+                }
+
+            } catch (error) {
+                console.error('Prediction failed:', error);
+                showModal('Error', `Could not get prediction: ${error.message}`);
+            }
+        }
+        
+        /**
+         * Helper function to show the modal with a custom title and message.
+         * @param {string} title - The title for the modal.
+         * @param {string} message - The body text for the modal.
+         */
+        function showModal(title, message) {
+            modalTitle.textContent = title;
+            modalMessage.textContent = message;
+            modal.classList.remove('hidden');
+        }
+
+        // Attach to window to make it globally accessible for the 'onclick' attribute
+        window.getPrediction = getPrediction;
+
+    </script>
+</body>
+</html>
